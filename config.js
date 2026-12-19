@@ -1,6 +1,6 @@
-// Tu repositorio de GitHub donde se guarda data.json (debe ser público)
-const BOE_CONFIG={
-  repo:"argonioficial-arch/boemrp.git",        // Ej.: "tuusuario/boe-madrid-rp"
-  branch:"main",
-  file:"data.json"
+// Tu repositorio de GitHub donde se guarda data.json
+const BOE_CONFIG = {
+  repo: "argonioficial-arch/boemrp",
+  branch: "main",
+  file: "data.json"
 };
