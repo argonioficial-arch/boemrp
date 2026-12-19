@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css"><title>Publicar · BOE Madrid RP ESP</title><meta name="robots" content="noindex"></head><body>
+<div class="top"><div class="in"><img src="logo.png" alt="BOE"><div><div class="t1">Agencia Estatal<br>Boletín Oficial del Estado</div><div class="t2">Madrid RP ESP · Gobierno de España</div></div></div></div>
+<nav><div class="in"><a href="index.html">Sumario</a><a href="publicar.html" class="act">Publicar</a><span class="sp"></span><button id="tema">Tema</button></div></nav>
+<main id="app"><div class="vacio">Cargando…</div></main>
+<footer>Boletín Oficial del Estado del servidor de rol Madrid RP ESP. Contenido de ambientación; no tiene validez legal real.</footer>
+<script src="config.js"></script><script src="common.js"></script>
+<script>
+const GH=!!(typeof BOE_CONFIG!=="undefined"&&BOE_CONFIG.repo);
+let docs=[],sha=null,token=localStorage.getItem("boe_token")||"",editId=null,msg="",sucio=false,dentro=!GH;
+const RAMA=()=>(GH&&BOE_CONFIG.branch)||"main",ARCH=()=>(GH&&BOE_CONFIG.file)||"data.json";
+const U=()=>"https://api.github.com/repos/"+BOE_CONFIG.repo+"/contents/"+ARCH();
+const H=()=>({Authorization:"Bearer "+token,Accept:"application/vnd.github+json"});
+async function ghLeer(){
+  const r=await fetch(U()+"?ref="+RAMA()+"&t="+Date.now(),{headers:H(),cache:"no-store"});
+  if(r.status===404){const r2=await fetch("https://api.github.com/repos/"+BOE_CONFIG.repo,{headers:H()});if(!r2.ok)return false;sha=null;docs=[];return true}
+  if(!r.ok)return false;
+  const j=await r.json();sha=j.sha;
+  try{docs=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,""))))).docs||[]}catch(e){docs=[]}
+  return true;
+}
+async function ghGuardar(){
+  const body={message:"BOE: actualización",content:btoa(unescape(encodeURIComponent(JSON.stringify({docs},null,2)))),branch:RAMA()};
+  if(sha)body.sha=sha;
+  const r=await fetch(U(),{method:"PUT",headers:{...H(),"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)return{ok:false,error:r.status===409||r.status===422?"Alguien más ha publicado a la vez. Recarga la página e inténtalo de nuevo.":(j.message||"error")};
+  sha=j.content.sha;return{ok:true};
+}
+function login(){return'<div class="panel" style="max-width:460px;margin:30px auto"><h2>Acceso al BOE</h2><label>Token de GitHub</label><input type="password" id="pw" placeholder="github_pat_…"><div class="ctrl" style="margin-top:12px;justify-content:flex-end"><button class="p" id="pwB">Entrar</button></div><div class="msg" id="pwM">'+esc(msg)+'</div></div>'}
+function panel(){
+  const d=docs.find(x=>x.id===editId)||{};
+  const aviso=GH?'<div class="aviso">Lo que publiques se guarda en <b>'+esc(ARCH())+'</b> de tu repositorio de GitHub y aparece en la web pública en unos minutos.</div>':'<div class="aviso"><b>Modo sin servidor.</b> Falta rellenar <b>config.js</b>. Mientras tanto los cambios quedan en tu navegador: pulsa <b>Descargar data.json</b> y sustituye ese archivo en tu web.</div>';
+  return aviso+'<div class="panel"><h2>'+(editId?"Corregir disposición":"Nueva publicación")+'</h2><label>Sección</label><select id="fS">'+SEC.map(s=>'<option '+(s===d.seccion?"selected":"")+'>'+esc(s)+'</option>').join("")+'</select><label>Organismo emisor</label><input id="fO" value="'+esc(d.organismo||"")+'" placeholder="MINISTERIO DEL INTERIOR"><label>Título</label><input id="fT" value="'+esc(d.titulo||"")+'" placeholder="Real Decreto 1/2026, de 19 de diciembre, por el que…"><label>Texto</label><textarea id="fC" placeholder="Artículo 1. …">'+esc(d.cuerpo||"")+'</textarea><label>Firma</label><input id="fF" value="'+esc(d.firma||"")+'" placeholder="Dado en Madrid, a 19 de diciembre de 2026. — El Ministro, Juan Pérez"><div class="ctrl" style="margin-top:12px;justify-content:flex-end">'+(editId?'<button id="fX">Cancelar</button>':'')+(GH?'<button id="fL">Cerrar sesión</button>':'<button id="fD">Descargar data.json'+(sucio?" ●":"")+'</button>')+'<button class="p" id="fP">'+(editId?"Guardar corrección":"Publicar en el BOE")+'</button></div><div class="msg" id="fM">'+esc(msg)+'</div></div><h2 class="sec">Publicaciones</h2>'+
+  (docs.slice().sort((a,b)=>b.ts-a.ts).map(x=>'<div class="ad"><div><a href="index.html#doc-'+esc(x.id)+'">'+esc(x.titulo)+'</a><small>'+esc(x.ref)+' · '+larga(key(x.ts))+'</small></div><div class="ctrl"><button data-e="'+esc(x.id)+'">Editar</button><button data-x="'+esc(x.id)+'">Eliminar</button></div></div>').join("")||'<div class="vacio">Aún no hay publicaciones.</div>');
+}
+async function guardar(m){
+  if(GH){const r=await ghGuardar();if(!r.ok){msg="Error: "+r.error;return false}}
+  else{sucio=true;try{localStorage.setItem("boe_borrador",JSON.stringify(docs))}catch(e){}}
+  msg=m;return true;
+}
+async function publicar(){
+  const titulo=$("#fT").value.trim(),cuerpo=$("#fC").value.trim();
+  if(!titulo||!cuerpo){$("#fM").textContent="El título y el texto son obligatorios.";return}
+  $("#fP").disabled=true;$("#fM").textContent="Guardando…";
+  const o={seccion:$("#fS").value,titulo,organismo:$("#fO").value.trim().toUpperCase(),cuerpo,firma:$("#fF").value.trim()};
+  const antes=JSON.stringify(docs),era=editId;
+  if(era){const i=docs.findIndex(x=>x.id===era);docs[i]={...docs[i],...o,editado:Date.now()}}
+  else{const ts=Date.now(),y=new Date(ts).getFullYear(),n=docs.filter(x=>x.ref.includes("-"+y+"-")).length+1;docs.push({id:"b"+ts,ts,ref:"BOE-A-"+y+"-"+String(n).padStart(4,"0"),...o})}
+  if(await guardar(era?"Corrección guardada.":"Publicado correctamente."))editId=null;else docs=JSON.parse(antes);
+  pintar();
+}
+function descargar(){const b=new Blob([JSON.stringify({docs},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="data.json";a.click();sucio=false;pintar()}
+function pintar(){
+  const a=$("#app");
+  if(!dentro){a.innerHTML=login();$("#pwB").onclick=entrar;$("#pw").onkeydown=e=>{if(e.key==="Enter")entrar()};return}
+  a.innerHTML=panel();
+  $("#fP").onclick=publicar;
+  if($("#fX"))$("#fX").onclick=()=>{editId=null;msg="";pintar()};
+  if($("#fD"))$("#fD").onclick=descargar;
+  if($("#fL"))$("#fL").onclick=()=>{localStorage.removeItem("boe_token");token="";dentro=false;msg="";pintar()};
+  a.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{editId=b.dataset.e;msg="";pintar();scrollTo(0,0)});
+  a.querySelectorAll("[data-x]").forEach(b=>b.onclick=async()=>{
+    if(b.dataset.c!=="1"){b.dataset.c="1";b.textContent="¿Seguro?";return}
+    const antes=docs.slice();docs=docs.filter(x=>x.id!==b.dataset.x);
+    if(!await guardar("Disposición eliminada."))docs=antes;pintar()});
+}
+async function entrar(){
+  token=$("#pw").value.trim();$("#pwM").textContent="Comprobando…";
+  let ok=false;try{ok=await ghLeer()}catch(e){}
+  if(ok){localStorage.setItem("boe_token",token);dentro=true;msg="";pintar()}
+  else{token="";msg="Token no válido o sin permiso sobre el repositorio.";$("#pwM").textContent=msg}
+}
+(async()=>{
+  if(GH){if(token){try{dentro=await ghLeer()}catch(e){dentro=false}if(!dentro){token="";localStorage.removeItem("boe_token")}}}
+  else{const r=await cargar();docs=r.docs;try{const b=JSON.parse(localStorage.getItem("boe_borrador")||"null");if(b&&b.length>=docs.length){docs=b;sucio=true}}catch(e){}}
+  pintar();
+})();
+</script></body></html>

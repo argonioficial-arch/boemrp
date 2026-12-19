@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css"><title>BOE · Boletín Oficial del Estado · Madrid RP ESP</title></head><body>
+<div class="top"><div class="in"><img src="logo.png" alt="BOE"><div><div class="t1">Agencia Estatal<br>Boletín Oficial del Estado</div><div class="t2">Madrid RP ESP · Gobierno de España</div></div></div></div>
+<nav><div class="in"><a href="index.html" class="act">Sumario</a><span class="sp"></span><button id="tema">Tema</button></div></nav>
+<main id="app"><div class="vacio">Cargando boletín…</div></main>
+<footer>Boletín Oficial del Estado del servidor de rol Madrid RP ESP. Contenido de ambientación; no tiene validez legal real.</footer>
+<script src="config.js"></script><script src="common.js"></script>
+<script>
+let docs=[],dia=null,q="",listo=false;
+const dias=()=>[...new Set(docs.map(d=>key(d.ts)))].sort();
+function sumario(){
+  if(!listo)return'<div class="vacio">Cargando boletín…</div>';
+  const ks=dias(),busca='<div class="busca"><input type="search" id="q" placeholder="Buscar en todo el boletín…" value="'+esc(q)+'"></div>';
+  if(q.trim()){const t=q.toLowerCase();const l=docs.filter(d=>(d.titulo+" "+d.cuerpo+" "+d.organismo+" "+d.ref).toLowerCase().includes(t));
+    return busca+'<div class="fechabar"><span class="f">Resultados de la búsqueda</span><span class="n">'+l.length+' resultado(s)</span></div>'+(l.map(item).join("")||'<div class="vacio">Sin resultados.</div>')}
+  if(!ks.length)return busca+'<div class="vacio">Todavía no hay publicaciones en el boletín.</div>';
+  if(!dia||!ks.includes(dia))dia=ks[ks.length-1];
+  const i=ks.indexOf(dia),del=docs.filter(d=>key(d.ts)===dia);
+  let h=busca+'<div class="fechabar"><div><div class="f">'+larga(dia)+'</div><div class="n">Núm. '+(i+1)+' · '+del.length+' disposición(es)</div></div><div class="ctrl"><button id="ant" '+(i?"":"disabled")+'>◀ Anterior</button><select id="selDia">'+ks.slice().reverse().map(k=>'<option value="'+k+'" '+(k===dia?"selected":"")+'>'+k.split("-").reverse().join("/")+'</option>').join("")+'</select><button id="sig" '+(i<ks.length-1?"":"disabled")+'>Siguiente ▶</button></div></div>';
+  for(const s of SEC){const ds=del.filter(d=>d.seccion===s);if(!ds.length)continue;h+='<h2 class="sec">'+esc(s)+'</h2>';
+    for(const o of [...new Set(ds.map(d=>d.organismo||"Otros organismos"))])h+='<h3 class="org">'+esc(o)+'</h3>'+ds.filter(d=>(d.organismo||"Otros organismos")===o).sort((a,b)=>a.ref<b.ref?-1:1).map(item).join("")}
+  return h;
+}
+function documento(id){
+  const d=docs.find(x=>x.id===id);
+  if(!listo)return'<div class="vacio">Cargando…</div>';
+  if(!d)return'<div class="vacio">Disposición no encontrada. <a href="#">Volver al sumario</a></div>';
+  return'<p><a href="#">← Volver al sumario</a></p><div class="doc"><div class="s">'+esc(d.seccion)+'</div><div class="o">'+esc(d.organismo||"")+'</div><div class="rf">'+esc(d.ref)+' · Publicado el '+larga(key(d.ts))+(d.editado?' · Corregido el '+larga(key(d.editado)):'')+'</div><h1>'+esc(d.titulo)+'</h1><div class="tx">'+esc(d.cuerpo)+'</div><div class="fm">'+esc(d.firma||"")+'</div><div class="ft">Madrid RP ESP, a '+larga(key(d.ts)).split(" ").slice(1).join(" ")+'.</div></div>';
+}
+function pintar(){
+  const h=location.hash.slice(1),a=$("#app");
+  if(h.startsWith("doc-")){a.innerHTML=documento(h.slice(4));return}
+  a.innerHTML=sumario();
+  const b=$("#q");if(b)b.oninput=e=>{q=e.target.value;const p=e.target.selectionStart;pintar();const n=$("#q");n.focus();n.setSelectionRange(p,p)};
+  const ks=dias();
+  if($("#selDia"))$("#selDia").onchange=e=>{dia=e.target.value;pintar()};
+  if($("#ant"))$("#ant").onclick=()=>{dia=ks[ks.indexOf(dia)-1];pintar()};
+  if($("#sig"))$("#sig").onclick=()=>{dia=ks[ks.indexOf(dia)+1];pintar()};
+}
+addEventListener("hashchange",()=>{pintar();scrollTo(0,0)});
+cargar().then(r=>{docs=r.docs;listo=true;pintar()});
+</script></body></html>
